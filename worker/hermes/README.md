@@ -1,6 +1,6 @@
 # JARVIS Hermes Worker (staging candidate)
 
-This service is a dedicated transport adapter. It is not yet a production deployment.
+This service is a dedicated transport adapter. It is not yet a production deployment. The Docker image pins the Hermes runtime to commit `93829e27cf7ff0280a8e9af76ce108609c9e864c`.
 
 ## Security and runtime
 
