@@ -5,7 +5,7 @@ import { verifyHmacSha256 } from "../_shared/verify-hmac.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL");
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-const receiptSecret = Deno.env.get("HERMES_EXECUTION_SECRET");
+const receiptSecret = Deno.env.get("HERMES_CALLBACK_HMAC_SECRET");
 const MAX_RECEIPT_BYTES = 256 * 1024;
 
 const json = (body: unknown, status = 200) =>
