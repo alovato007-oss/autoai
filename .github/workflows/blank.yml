@@ -34,6 +34,16 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Test Hermes worker contract
+        run: |
+          python -m pip install -r worker/hermes/requirements.txt
+          python -m unittest discover -s worker/hermes -p "test_worker.py" -v
+
       - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
@@ -41,6 +51,18 @@ jobs:
 
       - name: Test Supabase preflight contract
         run: deno test supabase/functions/jarvis-agency-dispatch-preflight/contract_test.ts
+
+      - name: Test JARVIS mission request contract
+        run: deno test supabase/functions/_shared/mission-input_test.ts
+
+      - name: Test JARVIS tenant authentication contract
+        run: deno test supabase/functions/_shared/tenant-auth_test.ts
+
+      - name: Test Hermes receipt payload contract
+        run: deno test supabase/functions/_shared/hermes-receipt_test.ts
+
+      - name: Test Hermes HMAC receipt signature contract
+        run: deno test supabase/functions/_shared/verify-hmac_test.ts
 
       - name: Type check
         run: pnpm exec tsc --noEmit
