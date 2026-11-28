@@ -115,3 +115,17 @@ This is a proposed replacement implementation, not a deployed change. The PR's C
 ## Current decision
 
 **Do not merge or deploy PR #34 yet. Do not change production RLS or invoke live dispatch/E2E.** Continue reverse-engineering and test the proposed path in staging first.
+
+
+## Hermes runtime architecture inspected from source
+
+The repository `alovato007-oss/hermes-agent` has a full Python agent runtime, not merely a lightweight job runner. Its README and source describe:
+- `run_agent.py` / `AIAgent` as the agent facade and tool-calling conversation runner.
+- `agent/` as the turn-loop, provider, memory, context, and session lifecycle implementation.
+- `model_tools.py`, `toolsets.py`, and `tools/registry.py` as tool discovery, schema exposure, and dispatch.
+- `tools/environments/` as pluggable terminal execution backends (local, Docker, SSH, Modal, Daytona, and Singularity).
+- `gateway/` as a long-running messaging gateway with platform adapters, session routing, lifecycle, and delivery handling.
+- `acp_adapter/server.py` as a stateful Agent Client Protocol server that manages sessions, prompts, tool updates, and approval callbacks. ACP is a protocol adapter, not evidence by itself of a deployed HTTP job API.
+- `cron/` for scheduled jobs and `~/.hermes`-scoped state/configuration, including session and memory data.
+
+The current GitHub repository README attributes the project to Nous Research and links to the upstream Hermes documentation. Its GitHub code-search index is unavailable, so this pass used directly fetched source files and repository documentation rather than indexed search. The next integration step is to inspect the actual ACP launch/transport entrypoint and any custom deployment wrapper in this repository, then define an explicit JARVIS-to-Hermes adapter contract. Do not assume ACP stdio transport is a remote callback API.
