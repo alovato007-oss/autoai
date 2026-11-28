@@ -16,16 +16,27 @@ type Input = {
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL");
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const MAX_REQUEST_BYTES = 64 * 1024;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "POST required" }, 405);
   if (!supabaseUrl || !serviceRoleKey) {
     return json({ error: "Server configuration is incomplete" }, 500);
+  }
+
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (declaredLength > MAX_REQUEST_BYTES) return json({ error: "Request is too large" }, 413);
+  const rawBody = await request.text();
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_REQUEST_BYTES) {
+    return json({ error: "Request is too large" }, 413);
   }
 
   const db = createClient(supabaseUrl, serviceRoleKey, {
@@ -39,7 +50,9 @@ Deno.serve(async (request: Request) => {
 
   let input: Input;
   try {
-    input = await request.json();
+    const parsed: unknown = JSON.parse(rawBody);
+    if (!isRecord(parsed)) return json({ error: "Request must be a JSON object" }, 400);
+    input = parsed as Input;
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }
@@ -62,19 +75,18 @@ Deno.serve(async (request: Request) => {
   if (requestedMissionKey && requestedMissionKey.length > 100) {
     return json({ error: "missionKey is too long" }, 400);
   }
-  // Prefixing the key with the database-derived tenant prevents cross-tenant
-  // collisions in the globally unique mission_key column.
-  const missionKey = `${tenant.organizationId}:${requestedMissionKey || `mission-${crypto.randomUUID()}`}`;
-  const { data: existing, error: existingError } = await db
-    .schema("jarvis")
-    .from("missions")
-    .select("id,mission_key,status")
-    .eq("mission_key", missionKey)
-    .eq("organization_id", tenant.organizationId)
-    .maybeSingle();
-  if (existingError) return json({ error: "Mission lookup failed" }, 500);
-  if (existing) return json({ error: "Mission already exists", mission: existing }, 409);
+  if (input.taskAction !== undefined &&
+      (typeof input.taskAction !== "string" || input.taskAction.trim().length > 120)) {
+    return json({ error: "taskAction must be a string of at most 120 characters" }, 400);
+  }
+  if (input.agentKey !== undefined &&
+      (typeof input.agentKey !== "string" || input.agentKey.trim().length > 120)) {
+    return json({ error: "agentKey must be a string of at most 120 characters" }, 400);
+  }
+  const context = input.context ?? {};
+  if (!isRecord(context)) return json({ error: "context must be a JSON object" }, 400);
 
+  const missionKey = `${tenant.organizationId}:${requestedMissionKey || `mission-${crypto.randomUUID()}`}`;
   let assetId: string | null = null;
   if (input.assetKey?.trim()) {
     const { data: asset, error: assetError } = await db
@@ -90,81 +102,29 @@ Deno.serve(async (request: Request) => {
     assetId = asset.id;
   }
 
-  const { data: mission, error: missionError } = await db
-    .schema("jarvis")
-    .from("missions")
-    .insert({
-      mission_key: missionKey,
-      title,
-      objective,
-      asset_id: assetId,
-      priority,
-      status: "planned",
-      organization_id: tenant.organizationId,
-    })
-    .select("id,mission_key,title,status,organization_id")
-    .single();
-  if (missionError) return json({ error: "Mission creation failed" }, 500);
-
-  const taskKey = `${missionKey}:task-1`;
   const hermesReceiptNonce = crypto.randomUUID();
-  const { data: task, error: taskError } = await db
-    .schema("jarvis")
-    .from("tasks")
-    .insert({
-      task_key: taskKey,
-      mission_id: mission.id,
-      title: `Execute: ${title}`,
-      action: input.taskAction?.trim() || "execute_mission",
-      status: "queued",
-      payload: {
-        agent_key: input.agentKey?.trim() || "jarvis-default",
-        objective,
-        requested_by_user_id: tenant.userId,
-        hermes_receipt_nonce: hermesReceiptNonce,
-        context: input.context ?? {},
-      },
-    })
-    .select("id,task_key,title,status")
-    .single();
-
-  if (taskError) {
-    await db.schema("jarvis").from("missions").delete()
-      .eq("id", mission.id)
-      .eq("organization_id", tenant.organizationId);
-    return json({ error: "Task creation failed" }, 500);
-  }
-
-  const { error: eventError } = await db.schema("jarvis").from("events").insert({
-    event_type: "mission.created",
-    source: "jarvis-orchestrator-v3",
-    mission_id: mission.id,
-    task_id: task.id,
-    payload: {
-      mission_key: missionKey,
-      task_key: taskKey,
-      organization_id: tenant.organizationId,
-      dispatch_state: "awaiting_hermes_runtime",
-    },
+  const { data, error } = await db.schema("jarvis").rpc("create_tenant_mission", {
+    p_organization_id: tenant.organizationId,
+    p_requested_by_user_id: tenant.userId,
+    p_mission_key: missionKey,
+    p_title: title,
+    p_objective: objective,
+    p_priority: priority,
+    p_asset_id: assetId,
+    p_task_action: input.taskAction?.trim() || "execute_mission",
+    p_agent_key: input.agentKey?.trim() || "jarvis-default",
+    p_context: context,
+    p_hermes_receipt_nonce: hermesReceiptNonce,
   });
-  if (eventError) {
-    await db.schema("jarvis").from("tasks").delete().eq("id", task.id);
-    await db.schema("jarvis").from("missions").delete()
-      .eq("id", mission.id)
-      .eq("organization_id", tenant.organizationId);
-    return json({ error: "Mission event could not be recorded" }, 500);
+
+  if (error) {
+    if (error.code === "23505") return json({ error: "Mission already exists" }, 409);
+    if (error.code === "42501") return json({ error: "Mission or asset is not authorized for this organization" }, 403);
+    if (error.code === "22023") return json({ error: "Invalid mission request" }, 400);
+    return json({ error: "Mission could not be created" }, 500);
   }
 
-  // Mission creation is not execution. Do not fabricate a successful execution
-  // or verification while no authenticated remote Hermes endpoint is available.
-  return json({
-    mission,
-    task,
-    state: "QUEUED_FOR_RUNTIME",
-    execution_state: "NOT_STARTED",
-    verification_state: "NOT_STARTED",
-    dispatch_started: false,
-    verified: false,
-    rule: "Only a signed Hermes execution receipt may advance execution state.",
-  }, 202);
+  // Creation is not execution. The RPC intentionally returns no receipt nonce
+  // and does not claim dispatch, execution, or verification.
+  return json(data, 202);
 });
