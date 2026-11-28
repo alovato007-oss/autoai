@@ -140,3 +140,43 @@ Further inspection of Hermes `acp_adapter/entry.py` confirms the actual launch p
 - The ACP auth handshake advertises the configured model provider or a terminal setup flow. It is not a JARVIS service-to-service bearer/HMAC contract.
 
 **Integration consequence:** the checked-in ACP entrypoint is an ACP stdio JSON-RPC server. It does not expose a documented HTTP endpoint for JARVIS to submit a mission or receive a signed execution receipt. Therefore the current JARVIS HMAC callback proposal is not yet connected to this Hermes implementation. We need a separately designed and secured Hermes worker/adapter (or an explicitly implemented HTTP transport) that accepts a constrained job envelope, invokes Hermes through a supported internal interface, and emits an authenticated, idempotent completion receipt. Until that exists and is tested, label Hermes remote execution as unimplemented/unverified and do not deploy the proposed callback function.
+
+
+## Follow-up engineering and isolated staging validation (2026-11-28)
+
+The branch now includes a stricter Hermes receipt contract and an atomic persistence path:
+
+- `hermes-receipt.ts` requires a task ID, Hermes run ID, task-bound nonce, supported status, and RFC3339 completion timestamp. It rejects malformed JSON, invalid timestamps, array evidence, and unsupported status values.
+- The JARVIS orchestrator now creates a random `hermes_receipt_nonce` in each queued task payload. A future worker must receive this nonce only with that task's dispatch envelope and return it inside the signed receipt.
+- `jarvis-agent-execute-v3` verifies the HMAC over the exact raw request body, enforces a 256 KiB payload limit, computes a SHA-256 receipt digest, and delegates all persistence to a single database RPC.
+- Migration `20261128190000_record_hermes_execution_receipt.sql` adds `jarvis.record_hermes_execution_receipt(jsonb,text)`. The function locks the task and mission, checks the task-bound nonce and eligible state, uses the unique execution key for replay safety, and atomically writes execution, receipt evidence, task/mission state, and event. The RPC is SECURITY DEFINER and executable only by `service_role` (plus database owner).
+- Deno unit tests now cover the receipt payload contract and CI includes the new test.
+
+### Staging evidence
+
+The migration was applied to staging project `xwnyixtgybtmiekltpag` only. A transaction-scoped staging test successfully verified:
+1. A valid receipt creates exactly one execution, one evidence record, and one event.
+2. The task advances to `completed` and mission to `executed`.
+3. Replaying the same receipt returns `duplicate: true` and does not create another execution.
+4. A receipt with the wrong task nonce is rejected.
+5. Test rows were cleaned up; a follow-up count returned zero test organizations and missions.
+
+Staging schema inspection also confirmed RLS is enabled on the JARVIS tables. The staging `jarvis.assets` table has authenticated CRUD policies scoped through `private.current_user_organization_id()`. Other JARVIS tables have no direct policies in staging and therefore remain inaccessible to authenticated users through ordinary RLS-protected access; service-role paths must remain tightly controlled. The staging project currently has **zero deployed Edge Functions**, so an Edge Function-to-Hermes end-to-end test cannot yet run there.
+
+### Latest validation snapshot
+
+- GitHub Actions CI run #141: **passed** (including repository unit tests, Supabase preflight, tenant-auth, Hermes receipt parser, HMAC, TypeScript check, and Next.js build).
+- Vercel checks on the latest branch head: **failed across all reported deployment contexts due to build-rate-limit responses**. This is a platform/build-quota blocker, not evidence of an application build failure. No Vercel deployment was promoted.
+- PR #34 remains open and draft-only. No production function, production schema, production RLS policy, production secret, queue, or outbound action was changed.
+
+### Remaining hard blockers
+
+1. **Hermes worker transport is still not implemented.** The inspected Hermes ACP entrypoint is stdio JSON-RPC; the task nonce is not yet delivered to a real worker and no signed receipt has been returned by Hermes.
+2. **Supabase Edge gateway authentication must be resolved before callback deployment.** Production's existing `jarvis-agent-execute-v3` has JWT verification enabled. HMAC validation inside the function is not reached unless the request first passes the Supabase gateway. A reviewed deployment must either explicitly disable gateway JWT verification for this dedicated HMAC-only callback or implement a separate short-lived gateway JWT credential. Do not expose the service-role key or project JWT secret to Hermes.
+3. **The orchestrator's multi-step mission/task/event creation still needs a transaction or durable recovery mechanism.** The receipt write path is atomic; mission creation is not yet.
+4. **Verifier integration remains separate.** The current receipt RPC intentionally returns `verified: false`; a verifier must consume immutable receipt metadata and independently evaluate task-specific completion criteria.
+5. **The new RPC is installed in staging but the proposed Edge Function is not deployed there.** Add staging integration tests for auth gateway behavior, HMAC round-trip, replay/concurrency, wrong task, stale task, and failure recovery before deployment approval.
+6. **Production RLS remediation remains a separate reviewed migration.** Staging's scoped asset policies are a reference; do not assume production has the same policy state.
+7. **Vercel build quota must be cleared or the deployment checks consolidated.** Avoid repeatedly triggering builds while rate-limited.
+
+**Current decision:** the atomic receipt persistence layer is now staged and smoke-tested, but the platform still cannot claim remote Hermes execution. Keep PR #34 draft-only and production unchanged until the worker transport, gateway authentication, orchestration transaction, verifier, and full staging round-trip are complete.
