@@ -35,6 +35,14 @@ begin
     raise exception using errcode = '22023', message = 'invalid mission request';
   end if;
 
+  if not exists (
+    select 1 from public.users u
+    where u.id = p_requested_by_user_id
+      and u.organization_id = p_organization_id
+  ) then
+    raise exception using errcode = '42501', message = 'requesting user is not a member of this organization';
+  end if;
+
   if p_asset_id is not null and not exists (
     select 1 from jarvis.assets a
     where a.id = p_asset_id
@@ -85,8 +93,13 @@ begin
   );
 
   return jsonb_build_object(
-    'mission',to_jsonb(v_mission),
-    'task',to_jsonb(v_task),
+    'mission',jsonb_build_object(
+      'id',v_mission.id,'mission_key',v_mission.mission_key,'title',v_mission.title,
+      'status',v_mission.status,'organization_id',v_mission.organization_id
+    ),
+    'task',jsonb_build_object(
+      'id',v_task.id,'task_key',v_task.task_key,'title',v_task.title,'status',v_task.status
+    ),
     'state','QUEUED_FOR_RUNTIME',
     'execution_state','NOT_STARTED',
     'verification_state','NOT_STARTED',
