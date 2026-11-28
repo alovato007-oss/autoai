@@ -45,6 +45,9 @@ jobs:
       - name: Test JARVIS tenant authentication contract
         run: deno test supabase/functions/_shared/tenant-auth_test.ts
 
+      - name: Test Hermes HMAC receipt signature contract
+        run: deno test supabase/functions/_shared/verify-hmac_test.ts
+
       - name: Type check
         run: pnpm exec tsc --noEmit
 
