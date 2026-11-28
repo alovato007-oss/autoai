@@ -1,0 +1,94 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from worker import (
+    REQUIRED_FIELDS, claim_job, open_store, persist_receipt,
+    validate_dispatch, verify_signature, _signature,
+)
+
+
+def envelope():
+    now = datetime.now(timezone.utc)
+    return {
+        "schemaVersion": 1,
+        "jobId": "job-1",
+        "taskId": "task-1",
+        "missionId": "mission-1",
+        "receiptNonce": "nonce-1",
+        "action": "summarize",
+        "objective": "Summarize the supplied text",
+        "context": {"text": "sample"},
+        "issuedAt": (now - timedelta(seconds=1)).isoformat(),
+        "expiresAt": (now + timedelta(minutes=2)).isoformat(),
+        "idempotencyKey": "idem-1",
+    }
+
+
+class WorkerContractTests(unittest.TestCase):
+    def test_valid_dispatch_is_accepted(self):
+        self.assertEqual(validate_dispatch(envelope())["taskId"], "task-1")
+
+    def test_unknown_or_missing_fields_are_rejected(self):
+        value = envelope()
+        value["callbackUrl"] = "https://attacker.invalid"
+        with self.assertRaises(ValueError):
+            validate_dispatch(value)
+        value = envelope()
+        del value["missionId"]
+        with self.assertRaises(ValueError):
+            validate_dispatch(value)
+
+    def test_expired_dispatch_is_rejected(self):
+        value = envelope()
+        value["expiresAt"] = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+        with self.assertRaises(ValueError):
+            validate_dispatch(value)
+
+    def test_unsupported_action_is_rejected(self):
+        value = envelope()
+        value["action"] = "shell"
+        with self.assertRaises(ValueError):
+            validate_dispatch(value)
+
+    def test_oversized_context_is_rejected(self):
+        value = envelope()
+        value["context"] = {"data": "x" * 20000}
+        with self.assertRaises(ValueError):
+            validate_dispatch(value)
+
+    def test_hmac_is_bound_to_exact_bytes(self):
+        raw = json.dumps(envelope(), separators=(",", ":")).encode()
+        signature = _signature("secret", raw)
+        self.assertTrue(verify_signature("secret", raw, signature))
+        self.assertFalse(verify_signature("secret", raw + b" ", signature))
+        self.assertFalse(verify_signature("other", raw, signature))
+
+    def test_job_claim_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = open_store(str(Path(directory) / "jobs.sqlite3"))
+            value = envelope()
+            self.assertEqual(claim_job(db, value)[0], "claimed")
+            status, receipt = claim_job(db, value)
+            self.assertEqual(status, "running")
+            self.assertIsNone(receipt)
+            db.close()
+
+    def test_terminal_receipt_is_saved_before_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = open_store(str(Path(directory) / "jobs.sqlite3"))
+            value = envelope()
+            claim_job(db, value)
+            body = b'{"taskId":"task-1","status":"succeeded"}'
+            persist_receipt(db, value["jobId"], body, "succeeded")
+            status, saved = claim_job(db, value)
+            self.assertEqual(status, "succeeded")
+            self.assertEqual(saved, body)
+            db.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
