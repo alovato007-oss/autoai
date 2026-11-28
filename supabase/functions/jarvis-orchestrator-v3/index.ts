@@ -2,17 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { authenticateTenant } from "../_shared/tenant-auth.ts";
 import { createSupabaseTenantAuthDependencies } from "../_shared/supabase-tenant-auth.ts";
-
-type Input = {
-  missionKey?: string;
-  title?: string;
-  objective?: string;
-  assetKey?: string;
-  priority?: "low" | "normal" | "high" | "critical";
-  taskAction?: string;
-  agentKey?: string;
-  context?: Record<string, unknown>;
-};
+import { parseMissionInput } from "../_shared/mission-input.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL");
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -22,9 +12,6 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "POST required" }, 405);
@@ -48,52 +35,25 @@ Deno.serve(async (request: Request) => {
   );
   if (!tenant.ok) return json({ error: tenant.error }, tenant.status);
 
-  let input: Input;
+  let requestBody: unknown;
   try {
-    const parsed: unknown = JSON.parse(rawBody);
-    if (!isRecord(parsed)) return json({ error: "Request must be a JSON object" }, 400);
-    input = parsed as Input;
+    requestBody = JSON.parse(rawBody);
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }
+  const parsed = parseMissionInput(requestBody);
+  if (!parsed.ok) return json({ error: parsed.error }, 400);
+  const input = parsed.input;
 
-  const title = input.title?.trim();
-  const objective = input.objective?.trim();
-  if (!title || !objective) {
-    return json({ error: "title and objective are required" }, 400);
-  }
-  if (title.length > 160 || objective.length > 8000) {
-    return json({ error: "title or objective exceeds the allowed length" }, 400);
-  }
-
-  const priority = input.priority ?? "normal";
-  if (!["low", "normal", "high", "critical"].includes(priority)) {
-    return json({ error: "Invalid priority" }, 400);
-  }
-
-  const requestedMissionKey = input.missionKey?.trim();
-  if (requestedMissionKey && requestedMissionKey.length > 100) {
-    return json({ error: "missionKey is too long" }, 400);
-  }
-  if (input.taskAction !== undefined &&
-      (typeof input.taskAction !== "string" || input.taskAction.trim().length > 120)) {
-    return json({ error: "taskAction must be a string of at most 120 characters" }, 400);
-  }
-  if (input.agentKey !== undefined &&
-      (typeof input.agentKey !== "string" || input.agentKey.trim().length > 120)) {
-    return json({ error: "agentKey must be a string of at most 120 characters" }, 400);
-  }
-  const context = input.context ?? {};
-  if (!isRecord(context)) return json({ error: "context must be a JSON object" }, 400);
-
+  const requestedMissionKey = input.missionKey;
   const missionKey = `${tenant.organizationId}:${requestedMissionKey || `mission-${crypto.randomUUID()}`}`;
   let assetId: string | null = null;
-  if (input.assetKey?.trim()) {
+  if (input.assetKey) {
     const { data: asset, error: assetError } = await db
       .schema("jarvis")
       .from("assets")
       .select("id")
-      .eq("asset_key", input.assetKey.trim())
+      .eq("asset_key", input.assetKey)
       .eq("organization_id", tenant.organizationId)
       .maybeSingle();
     if (assetError) return json({ error: "Asset lookup failed" }, 500);
@@ -107,13 +67,13 @@ Deno.serve(async (request: Request) => {
     p_organization_id: tenant.organizationId,
     p_requested_by_user_id: tenant.userId,
     p_mission_key: missionKey,
-    p_title: title,
-    p_objective: objective,
-    p_priority: priority,
+    p_title: input.title,
+    p_objective: input.objective,
+    p_priority: input.priority,
     p_asset_id: assetId,
-    p_task_action: input.taskAction?.trim() || "execute_mission",
-    p_agent_key: input.agentKey?.trim() || "jarvis-default",
-    p_context: context,
+    p_task_action: input.taskAction,
+    p_agent_key: input.agentKey,
+    p_context: input.context,
     p_hermes_receipt_nonce: hermesReceiptNonce,
   });
 
