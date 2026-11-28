@@ -195,3 +195,8 @@ The earlier follow-up section listed mission/task/event creation as still non-at
 Latest code commit CI run #145: **passed**. Vercel checks remain failed due to build-rate-limit responses. The latest changes are still source-controlled on the draft PR; only the two SQL RPC migrations were applied to staging. No Edge Functions have been deployed to staging or production.
 
 The remaining engineering gates are now: implement the Hermes worker transport; resolve Supabase gateway JWT handling for the HMAC callback; deploy the proposed Edge Functions to staging only after that auth design is approved; test HMAC/gateway round-trip and concurrent replay; connect an independent verifier to immutable receipt data; complete production caller and RLS review; and clear Vercel build quota. PR #34 must remain draft-only and production unchanged.
+
+
+## Request-boundary validation update
+
+The orchestrator now uses `supabase/functions/_shared/mission-input.ts` to validate and normalize untrusted mission JSON before any database write. The parser rejects non-object bodies, non-string title/objective and optional string fields, unsupported priorities, oversized identifiers, and non-object context. Deno tests cover the valid/default path and malformed request cases, and the CI workflow now runs those tests. This closes the runtime type-coercion gap where JSON values such as numeric `title` or `assetKey` could otherwise trigger an unhandled `.trim()` exception.
