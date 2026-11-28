@@ -57,9 +57,10 @@ export function parseMissionInput(value: unknown): MissionInputResult {
   const assetKey = optionalString(value.assetKey, "assetKey", 160);
   const taskAction = optionalString(value.taskAction, "taskAction", 120);
   const agentKey = optionalString(value.agentKey, "agentKey", 120);
-  for (const result of [missionKey, assetKey, taskAction, agentKey]) {
-    if (!result.ok) return result;
-  }
+  if (!missionKey.ok) return missionKey;
+  if (!assetKey.ok) return assetKey;
+  if (!taskAction.ok) return taskAction;
+  if (!agentKey.ok) return agentKey;
 
   const context = value.context === undefined ? {} : value.context;
   if (!isRecord(context)) {
