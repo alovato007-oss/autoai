@@ -101,12 +101,14 @@ def claim_job(db: sqlite3.Connection, dispatch: dict[str, Any]) -> tuple[str, by
         db.execute("BEGIN IMMEDIATE")
         try:
             row = db.execute(
-                "SELECT status, receipt_body FROM jobs WHERE job_id=? OR idempotency_key=?",
+                "SELECT job_id, idempotency_key, task_id, status, receipt_body FROM jobs WHERE job_id=? OR idempotency_key=?",
                 (dispatch["jobId"], dispatch["idempotencyKey"]),
             ).fetchone()
             if row:
+                if row[0] != dispatch["jobId"] or row[1] != dispatch["idempotencyKey"] or row[2] != dispatch["taskId"]:
+                    raise ValueError("job or idempotency key is already bound to another task")
                 db.execute("COMMIT")
-                return row[0], row[1]
+                return row[3], row[4]
             db.execute(
                 "INSERT INTO jobs(job_id,idempotency_key,task_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
                 (dispatch["jobId"], dispatch["idempotencyKey"], dispatch["taskId"], "running", now, now),
