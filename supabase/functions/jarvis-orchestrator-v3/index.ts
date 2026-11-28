@@ -107,6 +107,7 @@ Deno.serve(async (request: Request) => {
   if (missionError) return json({ error: "Mission creation failed" }, 500);
 
   const taskKey = `${missionKey}:task-1`;
+  const hermesReceiptNonce = crypto.randomUUID();
   const { data: task, error: taskError } = await db
     .schema("jarvis")
     .from("tasks")
@@ -120,6 +121,7 @@ Deno.serve(async (request: Request) => {
         agent_key: input.agentKey?.trim() || "jarvis-default",
         objective,
         requested_by_user_id: tenant.userId,
+        hermes_receipt_nonce: hermesReceiptNonce,
         context: input.context ?? {},
       },
     })
