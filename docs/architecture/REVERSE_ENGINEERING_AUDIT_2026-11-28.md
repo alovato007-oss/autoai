@@ -129,3 +129,14 @@ The repository `alovato007-oss/hermes-agent` has a full Python agent runtime, no
 - `cron/` for scheduled jobs and `~/.hermes`-scoped state/configuration, including session and memory data.
 
 The current GitHub repository README attributes the project to Nous Research and links to the upstream Hermes documentation. Its GitHub code-search index is unavailable, so this pass used directly fetched source files and repository documentation rather than indexed search. The next integration step is to inspect the actual ACP launch/transport entrypoint and any custom deployment wrapper in this repository, then define an explicit JARVIS-to-Hermes adapter contract. Do not assume ACP stdio transport is a remote callback API.
+
+
+### Confirmed ACP launch and transport boundary (direct source inspection)
+
+Further inspection of Hermes `acp_adapter/entry.py` confirms the actual launch path:
+- CLI entrypoint: `python -m acp_adapter` → `acp_adapter/__main__.py` → `acp_adapter.entry.main()`.
+- The entrypoint loads the Hermes home `.env`, routes logs to stderr (stdout is reserved for ACP JSON-RPC), constructs `HermesACPAgent`, and invokes `asyncio.run(acp.run_agent(agent, use_unstable_protocol=True))`.
+- The adapter's `prompt()` method executes the synchronous `AIAgent` turn in a local `ThreadPoolExecutor`, streams ACP session updates, and persists session history through its session manager.
+- The ACP auth handshake advertises the configured model provider or a terminal setup flow. It is not a JARVIS service-to-service bearer/HMAC contract.
+
+**Integration consequence:** the checked-in ACP entrypoint is an ACP stdio JSON-RPC server. It does not expose a documented HTTP endpoint for JARVIS to submit a mission or receive a signed execution receipt. Therefore the current JARVIS HMAC callback proposal is not yet connected to this Hermes implementation. We need a separately designed and secured Hermes worker/adapter (or an explicitly implemented HTTP transport) that accepts a constrained job envelope, invokes Hermes through a supported internal interface, and emits an authenticated, idempotent completion receipt. Until that exists and is tested, label Hermes remote execution as unimplemented/unverified and do not deploy the proposed callback function.
