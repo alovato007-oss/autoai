@@ -1,25 +1,28 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { parseHermesReceipt } from "../_shared/hermes-receipt.ts";
 import { verifyHmacSha256 } from "../_shared/verify-hmac.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL");
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const receiptSecret = Deno.env.get("HERMES_EXECUTION_SECRET");
+const MAX_RECEIPT_BYTES = 256 * 1024;
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
-type HermesReceipt = {
-  taskId?: string;
-  hermesRunId?: string;
-  status?: "succeeded" | "failed";
-  result?: unknown;
-  evidence?: Record<string, unknown>;
-  startedAt?: string;
-  completedAt?: string;
-};
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
 
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "POST required" }, 405);
@@ -27,7 +30,17 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Hermes receipt endpoint is not configured" }, 503);
   }
 
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (declaredLength > MAX_RECEIPT_BYTES) {
+    return json({ error: "Receipt payload is too large" }, 413);
+  }
+
+  // HMAC is checked against the exact raw body before JSON parsing or mutation.
   const rawBody = await request.text();
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_RECEIPT_BYTES) {
+    return json({ error: "Receipt payload is too large" }, 413);
+  }
+
   const signatureValid = await verifyHmacSha256(
     receiptSecret,
     rawBody,
@@ -35,128 +48,43 @@ Deno.serve(async (request: Request) => {
   );
   if (!signatureValid) return json({ error: "Invalid Hermes receipt signature" }, 401);
 
-  let receipt: HermesReceipt;
-  try {
-    receipt = JSON.parse(rawBody);
-  } catch {
-    return json({ error: "Invalid JSON receipt" }, 400);
-  }
-  if (
-    !receipt.taskId ||
-    !receipt.hermesRunId ||
-    !["succeeded", "failed"].includes(receipt.status ?? "") ||
-    !receipt.completedAt ||
-    Number.isNaN(Date.parse(receipt.completedAt))
-  ) {
-    return json({ error: "Receipt is missing required execution fields" }, 400);
-  }
+  const parsed = parseHermesReceipt(rawBody);
+  if (!parsed.ok) return json({ error: parsed.error }, 400);
 
+  const receipt = parsed.receipt;
+  const receiptSha256 = await sha256Hex(rawBody);
   const db = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: task, error: taskError } = await db
-    .schema("jarvis")
-    .from("tasks")
-    .select("id,task_key,mission_id,payload")
-    .eq("id", receipt.taskId)
-    .maybeSingle();
-  if (taskError) return json({ error: "Task lookup failed" }, 500);
-  if (!task) return json({ error: "Unknown task" }, 404);
 
-  const executionKey = `${task.task_key}:hermes:${receipt.hermesRunId}`;
-  const { data: previous, error: previousError } = await db
-    .schema("jarvis")
-    .from("executions")
-    .select("id,status")
-    .eq("execution_key", executionKey)
-    .maybeSingle();
-  if (previousError) return json({ error: "Execution lookup failed" }, 500);
-  if (previous) {
-    return json({ execution_id: previous.id, state: previous.status, duplicate: true }, 200);
-  }
-
-  const succeeded = receipt.status === "succeeded";
-  const evidence = receipt.evidence ?? {};
-  const { data: execution, error: executionError } = await db
-    .schema("jarvis")
-    .from("executions")
-    .insert({
-      execution_key: executionKey,
-      task_id: task.id,
-      status: succeeded ? "succeeded" : "failed",
-      input: task.payload,
-      output: succeeded
-        ? {
-          result: receipt.result ?? null,
-          evidence,
-          hermes: { run_id: receipt.hermesRunId },
-        }
-        : null,
-      error: succeeded ? null : "Hermes reported execution failure",
-      started_at: receipt.startedAt && !Number.isNaN(Date.parse(receipt.startedAt))
-        ? receipt.startedAt
-        : new Date().toISOString(),
-      completed_at: receipt.completedAt,
-    })
-    .select("id,execution_key,status,completed_at")
-    .single();
-  if (executionError) return json({ error: "Execution receipt could not be persisted" }, 500);
-
-  if (succeeded) {
-    const { error: evidenceError } = await db.schema("jarvis").from("mission_evidence")
-      .insert({
-        mission_id: task.mission_id,
-        evidence_type: "hermes_execution_receipt",
-        source: "jarvis-agent-execute-v3",
-        payload: {
-          execution_id: execution.id,
-          hermes_run_id: receipt.hermesRunId,
-          result: receipt.result ?? null,
-          evidence,
-        },
-      });
-    if (evidenceError) return json({ error: "Execution evidence could not be persisted" }, 500);
-  }
-
-  const { error: taskUpdateError } = await db.schema("jarvis").from("tasks")
-    .update({
-      status: succeeded ? "completed" : "failed",
-      result: {
-        execution_id: execution.id,
-        hermes_run_id: receipt.hermesRunId,
-        result: receipt.result ?? null,
-      },
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", task.id);
-  if (taskUpdateError) return json({ error: "Task state could not be updated" }, 500);
-
-  const { error: missionUpdateError } = await db.schema("jarvis").from("missions")
-    .update({
-      status: succeeded ? "executed" : "retry",
-      completed_at: succeeded ? receipt.completedAt : null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", task.mission_id);
-  if (missionUpdateError) return json({ error: "Mission state could not be updated" }, 500);
-
-  await db.schema("jarvis").from("events").insert({
-    event_type: succeeded ? "mission.executed" : "mission.execution_failed",
-    source: "jarvis-agent-execute-v3",
-    mission_id: task.mission_id,
-    task_id: task.id,
-    payload: {
-      execution_id: execution.id,
-      hermes_run_id: receipt.hermesRunId,
-      receipt_signature_verified: true,
+  // The RPC is one database transaction: execution, immutable receipt evidence,
+  // task/mission state, and event are committed together or not at all.
+  const { data, error } = await db.schema("jarvis").rpc(
+    "record_hermes_execution_receipt",
+    {
+      p_receipt: receipt,
+      p_receipt_sha256: receiptSha256,
     },
-  });
+  );
 
+  if (error) {
+    if (error.code === "P0002") return json({ error: "Unknown task" }, 404);
+    if (error.code === "42501") return json({ error: "Receipt task binding failed" }, 403);
+    if (error.code === "55000") return json({ error: "Task is not eligible for this receipt" }, 409);
+    if (error.code === "22023") return json({ error: "Invalid receipt contract" }, 400);
+    return json({ error: "Hermes receipt could not be committed" }, 500);
+  }
+
+  const result = data as {
+    execution_id: string;
+    status: "succeeded" | "failed";
+    duplicate: boolean;
+  };
   return json({
-    execution,
-    mission_id: task.mission_id,
-    state: succeeded ? "EXECUTED" : "RETRY",
+    execution_id: result.execution_id,
+    state: result.status === "succeeded" ? "EXECUTED" : "RETRY",
+    duplicate: result.duplicate,
     verified: false,
-    next: succeeded ? "verification_required" : "retry",
-  }, 200);
+    next: result.status === "succeeded" ? "verification_required" : "retry",
+  });
 });
