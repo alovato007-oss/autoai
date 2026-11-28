@@ -77,6 +77,17 @@ class WorkerContractTests(unittest.TestCase):
             self.assertIsNone(receipt)
             db.close()
 
+    def test_idempotency_key_cannot_be_rebound_to_another_task(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = open_store(str(Path(directory) / "jobs.sqlite3"))
+            value = envelope()
+            claim_job(db, value)
+            conflicting = envelope()
+            conflicting["taskId"] = "task-attacker"
+            with self.assertRaises(ValueError):
+                claim_job(db, conflicting)
+            db.close()
+
     def test_terminal_receipt_is_saved_before_replay(self):
         with tempfile.TemporaryDirectory() as directory:
             db = open_store(str(Path(directory) / "jobs.sqlite3"))
