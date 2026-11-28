@@ -42,6 +42,9 @@ jobs:
       - name: Test Supabase preflight contract
         run: deno test supabase/functions/jarvis-agency-dispatch-preflight/contract_test.ts
 
+      - name: Test JARVIS tenant authentication contract
+        run: deno test supabase/functions/_shared/tenant-auth_test.ts
+
       - name: Type check
         run: pnpm exec tsc --noEmit
 
