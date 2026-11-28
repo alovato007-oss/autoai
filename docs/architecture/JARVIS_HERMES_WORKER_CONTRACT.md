@@ -1,6 +1,6 @@
 # JARVIS ↔ Hermes Worker Contract
 
-**Status:** design contract; no remote worker is deployed.  
+**Status:** contract implemented as a staging-only worker candidate under `worker/hermes/`; no remote worker is deployed and no live Hermes invocation has been verified.  
 **Owner boundary:** JARVIS owns identity, tenant, mission/task state, authorization, and verification. Hermes owns model execution and tool orchestration.  
 **Security rule:** Hermes never receives Supabase service-role credentials, Supabase JWT signing secrets, or unrestricted database access.
 
@@ -8,7 +8,7 @@
 
 The checked-in Hermes source exposes AIAgent from run_agent.py. Its supported synchronous turn interface is AIAgent.run_conversation(...); AIAgent.chat(...) returns only the final response string. AIAgent.close() releases session, client, process, browser, and other owned resources. The existing ACP adapter is a stdio JSON-RPC server, not an HTTP job API.
 
-A worker implementation should call the supported AIAgent interface from a dedicated worker process rather than pretending ACP stdio is an HTTP callback service. The worker must pin and test against the exact Hermes commit/version it deploys.
+The candidate worker calls the supported AIAgent interface from a dedicated FastAPI service rather than treating ACP stdio as an HTTP callback service. Its Dockerfile pins Hermes commit `93829e27cf7ff0280a8e9af76ce108609c9e864c`. CI contract tests pass, but the image build, exact runtime constructor/toolset compatibility, and live Hermes call remain unverified.
 
 ## 2. Dispatch envelope
 
@@ -91,4 +91,4 @@ Do not disable gateway JWT verification until the callback code, HMAC secret, ra
 
 ## 8. Deployment gate
 
-No worker, callback, or orchestrator dispatch is production-ready until the worker transport is implemented, the gateway authentication decision is approved, all acceptance tests pass in staging, and a reviewed rollout plan exists. The current staging project has the atomic database RPCs but no deployed Edge Functions or Hermes worker.
+No worker, callback, or orchestrator dispatch is production-ready until the worker image and pinned Hermes runtime are verified, the gateway authentication decision is approved, all acceptance tests pass in staging, and a reviewed rollout plan exists. The current staging project has the atomic database RPCs but no deployed Edge Functions or Hermes worker service.
