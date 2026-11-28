@@ -180,3 +180,18 @@ Staging schema inspection also confirmed RLS is enabled on the JARVIS tables. Th
 7. **Vercel build quota must be cleared or the deployment checks consolidated.** Avoid repeatedly triggering builds while rate-limited.
 
 **Current decision:** the atomic receipt persistence layer is now staged and smoke-tested, but the platform still cannot claim remote Hermes execution. Keep PR #34 draft-only and production unchanged until the worker transport, gateway authentication, orchestration transaction, verifier, and full staging round-trip are complete.
+
+
+## Superseding update — atomic orchestration and failure-path validation
+
+The earlier follow-up section listed mission/task/event creation as still non-atomic. That item is now addressed in the draft branch:
+
+- Migration `20261128193000_create_tenant_mission_atomic.sql` adds `jarvis.create_tenant_mission(...)`, a service-role-only SECURITY DEFINER transaction that validates the requesting user's database organization membership, checks asset ownership inside the transaction, and atomically creates the mission, first task, task-bound Hermes nonce, and creation event.
+- The RPC response deliberately exposes only mission/task display fields; it does not return the task payload or receipt nonce.
+- `jarvis-orchestrator-v3` now uses this RPC instead of separate mission/task/event writes and compensating deletes. It validates request size, object context, and bounded action/agent identifiers.
+- The migration was applied to staging project `xwnyixtgybtmiekltpag`. A transaction-scoped test passed for successful tenant-owned mission creation, task nonce persistence, event creation, no nonce leakage in the response, and rejection of an asset owned by another organization. Test rows were cleaned up.
+- A second staging test passed for failed Hermes receipts: execution/evidence/event were persisted, task became `failed`, mission became `retry`, and a new run against the stale failed task was rejected. Earlier staging tests passed successful receipt, duplicate replay, and wrong-nonce rejection.
+
+Latest code commit CI run #145: **passed**. Vercel checks remain failed due to build-rate-limit responses. The latest changes are still source-controlled on the draft PR; only the two SQL RPC migrations were applied to staging. No Edge Functions have been deployed to staging or production.
+
+The remaining engineering gates are now: implement the Hermes worker transport; resolve Supabase gateway JWT handling for the HMAC callback; deploy the proposed Edge Functions to staging only after that auth design is approved; test HMAC/gateway round-trip and concurrent replay; connect an independent verifier to immutable receipt data; complete production caller and RLS review; and clear Vercel build quota. PR #34 must remain draft-only and production unchanged.
