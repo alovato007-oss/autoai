@@ -208,3 +208,8 @@ The orchestrator now uses `supabase/functions/_shared/mission-input.ts` to valid
 - The Vercel connector currently exposes one Hobby team and one linked project (`agentic-ai-task-orchestrator`); it returns no `autoai` project and no linked Git project for `alovato007-oss/autoai`. The GitHub commit statuses still show Vercel build-rate-limit failures for multiple `autoai-*` contexts. This means the current Vercel connection does not expose the affected projects for direct diagnosis or remediation. Do not create a replacement Vercel project or trigger a production deployment as a workaround.
 - The latest code-bearing commit `eee08fe` has GitHub Actions CI run #151 completed successfully. The later commit `a1b2ab1` only adds audit documentation; it has no separate workflow run returned yet.
 
+
+
+## Worker contract artifact
+
+Added `docs/architecture/JARVIS_HERMES_WORKER_CONTRACT.md` as the implementation contract for the next runtime workstream. It specifies the confirmed AIAgent entrypoint, task-bound signed dispatch, separate dispatch/callback secrets, restricted toolset policy, process isolation, signed receipt shape, recovery/idempotency, gateway-auth decision, and ten acceptance tests. It is a design artifact, not an implemented or deployed worker.
