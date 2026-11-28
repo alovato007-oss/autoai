@@ -33,7 +33,7 @@ begin
   if nullif(p_receipt->>'taskId', '') is null
      or nullif(p_receipt->>'hermesRunId', '') is null
      or nullif(p_receipt->>'nonce', '') is null
-     or p_receipt->>'status' not in ('succeeded', 'failed')
+     or coalesce(p_receipt->>'status', '') not in ('succeeded', 'failed')
      or nullif(p_receipt->>'completedAt', '') is null then
     raise exception using errcode = '22023', message = 'receipt is missing required fields';
   end if;
