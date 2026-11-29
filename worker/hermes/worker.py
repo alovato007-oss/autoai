@@ -78,6 +78,40 @@ def validate_dispatch(value: Any, now: datetime | None = None) -> dict[str, Any]
     return value
 
 
+def build_receipt(
+    dispatch: dict[str, Any],
+    status: str,
+    started: datetime,
+    completed: datetime,
+    output: str | None,
+    error: str | None,
+) -> dict[str, Any]:
+    if status not in ("succeeded", "failed"):
+        raise ValueError("invalid terminal status")
+    if completed < started:
+        raise ValueError("completion precedes execution start")
+    result = {"output": output} if output is not None else {}
+    evidence = {
+        "kind": "hermes_worker_result",
+        "action": dispatch["action"],
+        "output_sha256": hashlib.sha256((output or error or "").encode()).hexdigest(),
+    }
+    receipt = {
+        "taskId": dispatch["taskId"],
+        "missionId": dispatch["missionId"],
+        "hermesRunId": str(uuid.uuid5(uuid.NAMESPACE_URL, dispatch["jobId"])),
+        "nonce": dispatch["receiptNonce"],
+        "status": status,
+        "startedAt": started.isoformat(),
+        "completedAt": completed.isoformat(),
+        "result": result,
+        "evidence": evidence,
+    }
+    if error:
+        receipt["error"] = error[:2000]
+    return receipt
+
+
 def open_store(path: str) -> sqlite3.Connection:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -226,27 +260,12 @@ async def receive_job(request: Request):
             terminal_status = "failed"
             error = str(exc)[:2000]
         completed = _now()
-        result = {"output": output} if output is not None else {}
-        evidence = {
-            "kind": "hermes_worker_result",
-            "action": dispatch["action"],
-            "output_sha256": hashlib.sha256((output or error or "").encode()).hexdigest(),
-        }
-        receipt = {
-            "taskId": dispatch["taskId"],
-            "hermesRunId": str(uuid.uuid5(uuid.NAMESPACE_URL, dispatch["jobId"])),
-            "nonce": dispatch["receiptNonce"],
-            "status": terminal_status,
-            "startedAt": started.isoformat(),
-            "completedAt": completed.isoformat(),
-            "result": result,
-            "evidence": evidence,
-        }
-        if error:
-            receipt["error"] = error
+        receipt = build_receipt(dispatch, terminal_status, started, completed, output, error)
         body = json.dumps(receipt, separators=(",", ":"), ensure_ascii=False).encode()
         persist_receipt(db, dispatch["jobId"], body, terminal_status)
         _send_receipt(body)
         return JSONResponse({"accepted": True, "replayed": False}, status_code=202)
     finally:
         db.close()
+
+
