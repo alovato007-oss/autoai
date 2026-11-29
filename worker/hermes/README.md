@@ -24,7 +24,7 @@ Never provide Supabase service-role keys, JWT signing secrets, or database crede
 
 ## Protocol
 
-POST the exact JSON dispatch envelope documented in `docs/architecture/JARVIS_HERMES_WORKER_CONTRACT.md` to `/v1/jobs`, with `X-Jarvis-Signature: sha256=<hex HMAC-SHA256>`. The callback signs the exact receipt bytes with `X-Hermes-Signature`.
+POST the exact JSON dispatch envelope documented in `docs/architecture/JARVIS_HERMES_WORKER_CONTRACT.md` to `/v1/jobs`, with `X-Jarvis-Signature: sha256=<hex HMAC-SHA256>`. The callback signs the exact receipt bytes with `X-Hermes-Signature`. Each receipt carries both `taskId` and `missionId`; JARVIS checks that the mission is the task's persisted parent and that duplicate run IDs replay the exact same receipt digest.
 
 ## Important staging gate
 
