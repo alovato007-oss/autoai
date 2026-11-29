@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from worker import (
-    HERMES_ENABLED_TOOLSETS, REQUIRED_FIELDS, claim_job, open_store, persist_receipt,
+    HERMES_ENABLED_TOOLSETS, REQUIRED_FIELDS, build_receipt, claim_job, open_store, persist_receipt,
     validate_dispatch, verify_signature, _signature,
 )
 
@@ -35,6 +35,20 @@ class WorkerContractTests(unittest.TestCase):
 
     def test_valid_dispatch_is_accepted(self):
         self.assertEqual(validate_dispatch(envelope())["taskId"], "task-1")
+
+    def test_receipt_is_bound_to_task_and_mission(self):
+        dispatch = envelope()
+        started = datetime(2026, 11, 29, 10, 0, tzinfo=timezone.utc)
+        completed = started + timedelta(seconds=5)
+        receipt = build_receipt(dispatch, "succeeded", started, completed, "summary", None)
+        self.assertEqual(receipt["taskId"], dispatch["taskId"])
+        self.assertEqual(receipt["missionId"], dispatch["missionId"])
+        self.assertEqual(receipt["nonce"], dispatch["receiptNonce"])
+
+    def test_receipt_builder_rejects_completion_before_start(self):
+        started = datetime(2026, 11, 29, 10, 0, tzinfo=timezone.utc)
+        with self.assertRaises(ValueError):
+            build_receipt(envelope(), "succeeded", started, started - timedelta(seconds=1), "summary", None)
 
     def test_unknown_or_missing_fields_are_rejected(self):
         value = envelope()
