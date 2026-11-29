@@ -56,7 +56,7 @@ Required fields:
 | evidence | Structured evidence with artifact references/digests |
 | error | Optional bounded failure summary |
 
-The worker must not mark a task verified. JARVIS persists the receipt atomically using jarvis.record_hermes_execution_receipt(...); the RPC enforces task binding, eligible state, and idempotency, then writes execution, evidence, state, and event in one transaction. Verification remains a separate step.
+The worker must not mark a task verified. JARVIS persists the receipt atomically through `jarvis.record_hermes_execution_receipt_v2(...)`. The v2 wrapper locks the task, validates the signed `missionId` against the task's immutable `mission_id`, and requires the exact original receipt digest when a run ID is replayed. It then delegates to the v1 atomic recorder, which enforces nonce binding, eligible state, and idempotent execution/evidence/event writes. Verification remains a separate step.
 
 ## 5. Gateway and secret handling
 
