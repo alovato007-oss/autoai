@@ -47,6 +47,7 @@ Required fields:
 | Field | Requirement |
 |---|---|
 | taskId | Must match the task from the signed dispatch |
+| missionId | Must match the task's immutable `mission_id` in JARVIS |
 | hermesRunId | Stable unique run identifier |
 | nonce | Must exactly match the task's dispatch nonce |
 | status | succeeded or failed |
