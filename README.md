@@ -15,7 +15,7 @@ AutoAI is the application layer for a JARVIS-powered business automation system.
 
 `User → Next.js → API → Supabase / OpenAI / Stripe → JARVIS state → Dashboard`
 
-The `jarvis` operational data model is the source of truth for missions, tasks, executions, evidence, and verification. Public dashboard state is a read-only projection of that operational state.
+The `jarvis` operational data model is the source of truth for missions, tasks, executions, evidence, and verification. The Capital City dashboard API returns a read-only projection of that operational state.
 
 ## Capital Cloud City
 
