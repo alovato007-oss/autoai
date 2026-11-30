@@ -15,7 +15,19 @@ AutoAI is the application layer for a JARVIS-powered business automation system.
 
 `User → Next.js → API → Supabase / OpenAI / Stripe → JARVIS state → Dashboard`
 
-The `jarvis` operational data model should be the source of truth for missions, executions, evidence, and verification. Public dashboard state should be a read-only projection of that operational state.
+The `jarvis` operational data model is the source of truth for missions, tasks, executions, evidence, and verification. Public dashboard state is a read-only projection of that operational state.
+
+## Capital Cloud City
+
+The authenticated executive 3D headquarters is available at `/capital-city`. It presents the White House as the executive office and the Capitol as JARVIS central intelligence.
+
+The first live integration is read-only:
+- `/api/capital-city/state` validates the signed-in session.
+- The `capital-city-readonly` Supabase Edge Function checks the private owner allowlist and reads the canonical `jarvis` schema.
+- The browser receives a safe summary only; mission payloads, credentials, memory contents, and execution output are not exposed.
+- Dispatch, approvals, payments, email, CRM writes, and Hermes execution are not enabled by this dashboard.
+
+See [the Capital Cloud City integration notes](docs/architecture/capital-cloud-city-read-only-integration.md).
 
 ## Local setup
 
@@ -30,6 +42,7 @@ The `jarvis` operational data model should be the source of truth for missions, 
 ```bash
 pnpm exec tsc --noEmit
 pnpm lint
+pnpm test
 pnpm build
 ```
 
