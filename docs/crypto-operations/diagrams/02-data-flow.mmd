@@ -1,0 +1,24 @@
+flowchart TD
+  A["Scheduled JARVIS Mission"] --> B["Fetch public market data"]
+  B --> C{"Payload valid and fresh?"}
+  C -->|No| D["Reject / mark stale / alert"]
+  C -->|Yes| E["Normalize price observation"]
+  E --> F["Persist provider and timestamps"]
+  G["Opportunity source refresh"] --> H["Capture terms and eligibility"]
+  H --> I["Risk and evidence review"]
+  I --> J{"Passes policy?"}
+  J -->|No| K["Reject or Needs Review"]
+  J -->|Yes| L["Queue for owner review"]
+  L --> M{"Owner chooses to participate?"}
+  M -->|No| N["Leave eligible / expire"]
+  M -->|Yes| O["Owner performs task"]
+  O --> P["Payout receipt / transaction evidence"]
+  P --> Q{"Receipt verified?"}
+  Q -->|No| R["Payout Pending / discrepancy"]
+  Q -->|Yes| S["Write earned ledger entry"]
+  F --> T["Dashboard and daily report"]
+  S --> T
+  D --> T
+  K --> T
+  R --> T
+  T --> U["Owner sees holdings, earnings, alerts"]
