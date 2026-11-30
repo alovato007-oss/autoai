@@ -1,0 +1,18 @@
+flowchart TB
+  OWNER["Owner / Personal Use"] --> UI["AutoAI Crypto Dashboard"]
+  UI --> AUTH["Existing AutoAI Authentication"]
+  AUTH --> API["Authenticated Crypto API"]
+  API --> DOMAIN["Crypto Domain Services"]
+  DOMAIN --> DB[("Supabase Crypto Records")]
+  DOMAIN --> JARVIS["JARVIS Orchestration"]
+  JARVIS --> MISSIONS["Existing Missions / Executions"]
+  JARVIS --> APPROVALS["Existing Approvals / Verifications"]
+  DOMAIN --> MARKET["Market Provider Adapter"]
+  MARKET --> BINANCE["Binance Public Market Data"]
+  DOMAIN --> DISCOVERY["Opportunity Discovery"]
+  DISCOVERY --> SOURCES["Approved Public Opportunity Sources"]
+  DOMAIN --> LEDGER["Earnings & Portfolio Ledger"]
+  LEDGER --> WALLET["Wallet / Exchange Read-only Sources"]
+  UI --> HEALTH["Integration & Job Health"]
+  DB --> HEALTH
+  JARVIS --> HEALTH
