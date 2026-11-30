@@ -91,6 +91,7 @@ export default function Home() {
       <nav className="nav">
         <div className="brand">AUTOAI</div>
         <div className="nav-right">
+          <a className="badge" href="/capital-city" style={{ textDecoration: "none" }}>CAPITAL CITY ↗</a>
           <span className="status"><span className="dot" /> AI Revenue Engine</span>
           <div className="badge">LIVE OFFER</div>
         </div>
