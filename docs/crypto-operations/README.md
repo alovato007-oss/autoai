@@ -31,14 +31,15 @@ These facts describe the inspected foundation. They do not mean the crypto depar
 
 1. Vision and scope — 00-vision-and-scope.md
 2. Categorized folder map — 02-folder-map.md
-3. System architecture — diagrams/01-system-architecture.mmd
-4. Data flow — diagrams/02-data-flow.mmd
-5. Build roadmap — 03-build-roadmap.md
-6. Data model — 04-data-model.md
-7. Security and approvals — 05-security-and-approvals.md
-8. Opportunity policy — 06-opportunity-policy.md
-9. Dashboard specification — 07-dashboard-spec.md
-10. Operations runbook — 08-operations-runbook.md
+3. Categorized folder map — diagrams/00-categorized-folder-map.mmd
+4. System architecture — diagrams/01-system-architecture.mmd
+5. Data flow — diagrams/02-data-flow.mmd
+6. Build roadmap — 03-build-roadmap.md
+7. Data model — 04-data-model.md
+8. Security and approvals — 05-security-and-approvals.md
+9. Opportunity policy — 06-opportunity-policy.md
+10. Dashboard specification — 07-dashboard-spec.md
+11. Operations runbook — 08-operations-runbook.md
 
 ## Definition of done
 
