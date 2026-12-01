@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test lib/*.test.mjs"
+    "test": "node --test lib/*.test.mjs lib/crypto/*.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.4",
