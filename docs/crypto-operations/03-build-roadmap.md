@@ -3,21 +3,22 @@
 A phase is not complete because code exists; it must pass tests and be verified in the target environment.
 
 ## Phase 0 — Foundation and inventory
-**Status: Partially complete — discovery and initial read-only UI implemented**
+**Status: Core repository discovery and initial read-only UI merged; deployment linkage remains unresolved**
 - [x] Identify AutoAI repository and stack.
 - [x] Identify existing Supabase and JARVIS foundation.
 - [x] Confirm Binance public/read-only market-data boundary.
 - [x] Inspect dashboard authentication and existing Node test conventions.
 - [ ] Complete migration/schema/RLS inventory before data changes.
 - [ ] Confirm owner identity and data boundary without exposing private data.
-**Gate:** no duplicate mission, approval, or audit infrastructure.
+- [ ] Link the repository to the intended Vercel project and verify a deployment.
+**Gate:** no duplicate mission, approval, or audit infrastructure; authenticated application is reachable in the intended environment.
 
 ## Phase 1 — Data foundation
 Design additive crypto tables for assets, providers, market observations, opportunities, evidence, wallets, snapshots, ledger entries, alerts, and integration status. Define RLS, idempotency, indexes, retention, and rollback.
 **Gate:** migration applies in a non-production environment; RLS and duplicate-ingestion tests pass.
 
 ## Phase 2 — Market intelligence
-**Status: Initial adapter and authenticated market page in draft PR #40; CI/runtime verification pending**
+**Status: Initial adapter and authenticated market page merged to main; GitHub Actions CI passed; Vercel runtime verification pending**
 Implement a provider interface and Binance public market adapter for BTC, ETH, SOL, XRP, and USDC. Store price, quote currency, source, observation time, and retrieval time. Add stale-feed handling.
 **Gate:** live sourced observations visible; missing or stale data flagged.
 
