@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { fetchBinanceMarketSnapshot } from "@/lib/crypto/market-data.mjs";
+import { fetchBinanceMarketSnapshot, type CryptoMarketSnapshot } from "@/lib/crypto/market-data.mjs";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -18,7 +18,7 @@ export default async function CryptoOperationsPage() {
   const { data: claims } = await supabase.auth.getClaims();
   if (!claims?.claims) redirect("/login?next=/dashboard/crypto");
 
-  let snapshot = null;
+  let snapshot: CryptoMarketSnapshot | null = null;
   let marketUnavailable = false;
 
   try {
