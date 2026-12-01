@@ -3,11 +3,12 @@
 A phase is not complete because code exists; it must pass tests and be verified in the target environment.
 
 ## Phase 0 — Foundation and inventory
-**Status: Discovery started**
+**Status: Partially complete — discovery and initial read-only UI implemented**
 - [x] Identify AutoAI repository and stack.
 - [x] Identify existing Supabase and JARVIS foundation.
 - [x] Confirm Binance public/read-only market-data boundary.
-- [ ] Inspect dashboard routes, auth, migrations, schema, and test conventions.
+- [x] Inspect dashboard authentication and existing Node test conventions.
+- [ ] Complete migration/schema/RLS inventory before data changes.
 - [ ] Confirm owner identity and data boundary without exposing private data.
 **Gate:** no duplicate mission, approval, or audit infrastructure.
 
@@ -16,6 +17,7 @@ Design additive crypto tables for assets, providers, market observations, opport
 **Gate:** migration applies in a non-production environment; RLS and duplicate-ingestion tests pass.
 
 ## Phase 2 — Market intelligence
+**Status: Initial adapter and authenticated market page in draft PR #40; CI/runtime verification pending**
 Implement a provider interface and Binance public market adapter for BTC, ETH, SOL, XRP, and USDC. Store price, quote currency, source, observation time, and retrieval time. Add stale-feed handling.
 **Gate:** live sourced observations visible; missing or stale data flagged.
 
