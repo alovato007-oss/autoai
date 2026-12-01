@@ -1,6 +1,6 @@
 # Personal Crypto Operations — AutoAI / JARVIS
 
-**Status:** Architecture and implementation blueprint  
+**Status:** Blueprint committed; first market-watch implementation in draft PR #40  
 **Scope:** Private personal use only  
 **Starting-cost target:** $0  
 **Primary objective:** Discover legitimate earning opportunities, monitor selected crypto assets, track verified receipts, and protect holdings.
@@ -51,11 +51,13 @@ The system is operational only when market data is timestamped and sourced; oppo
 - [x] Existing JARVIS / Supabase foundation identified
 - [x] Binance capability boundary documented
 - [x] Personal-use scope and $0 starting-cost target defined
-- [ ] Existing dashboard, auth, schema, migrations, and test conventions inspected in detail
+- [x] Dashboard auth and existing Node test conventions inspected
+- [ ] Full app type-check/build and GitHub Actions CI verified
 - [ ] Crypto schema and RLS migration reviewed and applied
-- [ ] Market adapter implemented and tested
+- [x] Read-only Binance market adapter and authenticated market page implemented in draft PR #40
+- [ ] Market adapter CI and runtime verification completed
 - [ ] Opportunity discovery and verification implemented
 - [ ] Earnings ledger and portfolio read model implemented
-- [ ] Dashboard connected to live records
+- [ ] Dashboard connected to persistent market and portfolio records
 - [ ] Scheduled monitoring and alerts verified
 - [ ] End-to-end and production-readiness tests completed
