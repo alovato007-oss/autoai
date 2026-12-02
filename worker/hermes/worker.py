@@ -19,6 +19,9 @@ MAX_BODY_BYTES = 64 * 1024
 MAX_OUTPUT_BYTES = 32 * 1024
 MAX_CONTEXT_BYTES = 16 * 1024
 ALLOWED_ACTIONS = {"summarize"}
+# This worker only handles bounded text tasks; Hermes must expose no tools.
+# The pinned Hermes runtime interprets [] as an explicit empty allowlist.
+HERMES_ENABLED_TOOLSETS: list[str] = []
 REQUIRED_FIELDS = {
     "schemaVersion", "jobId", "taskId", "missionId", "receiptNonce",
     "action", "objective", "context", "issuedAt", "expiresAt", "idempotencyKey",
@@ -73,6 +76,40 @@ def validate_dispatch(value: Any, now: datetime | None = None) -> dict[str, Any]
     if expires <= current or issued > current or (expires - issued).total_seconds() > 900:
         raise ValueError("dispatch is expired or outside the allowed time window")
     return value
+
+
+def build_receipt(
+    dispatch: dict[str, Any],
+    status: str,
+    started: datetime,
+    completed: datetime,
+    output: str | None,
+    error: str | None,
+) -> dict[str, Any]:
+    if status not in ("succeeded", "failed"):
+        raise ValueError("invalid terminal status")
+    if completed < started:
+        raise ValueError("completion precedes execution start")
+    result = {"output": output} if output is not None else {}
+    evidence = {
+        "kind": "hermes_worker_result",
+        "action": dispatch["action"],
+        "output_sha256": hashlib.sha256((output or error or "").encode()).hexdigest(),
+    }
+    receipt = {
+        "taskId": dispatch["taskId"],
+        "missionId": dispatch["missionId"],
+        "hermesRunId": str(uuid.uuid5(uuid.NAMESPACE_URL, dispatch["jobId"])),
+        "nonce": dispatch["receiptNonce"],
+        "status": status,
+        "startedAt": started.isoformat(),
+        "completedAt": completed.isoformat(),
+        "result": result,
+        "evidence": evidence,
+    }
+    if error:
+        receipt["error"] = error[:2000]
+    return receipt
 
 
 def open_store(path: str) -> sqlite3.Connection:
@@ -134,8 +171,8 @@ def persist_receipt(db: sqlite3.Connection, job_id: str, body: bytes, status: st
 
 
 def _run_hermes(objective: str, context: dict[str, Any]) -> str:
-    # This worker deliberately enables only Hermes' reasoning toolset. Tenant
-    # jobs cannot invoke terminal, browser, filesystem, messaging, or write tools.
+    # This worker is intentionally tool-free. Tenant jobs cannot invoke terminal,
+    # browser, filesystem, messaging, network, or write tools.
     from run_agent import AIAgent
 
     agent = AIAgent(
@@ -143,7 +180,7 @@ def _run_hermes(objective: str, context: dict[str, Any]) -> str:
         provider=os.environ.get("HERMES_PROVIDER") or None,
         api_key=os.environ.get("HERMES_API_KEY") or None,
         base_url=os.environ.get("HERMES_BASE_URL") or None,
-        enabled_toolsets=["reasoning"],
+        enabled_toolsets=HERMES_ENABLED_TOOLSETS,
         max_iterations=5,
         run_budget_seconds=120,
         skip_context_files=True,
@@ -223,27 +260,12 @@ async def receive_job(request: Request):
             terminal_status = "failed"
             error = str(exc)[:2000]
         completed = _now()
-        result = {"output": output} if output is not None else {}
-        evidence = {
-            "kind": "hermes_worker_result",
-            "action": dispatch["action"],
-            "output_sha256": hashlib.sha256((output or error or "").encode()).hexdigest(),
-        }
-        receipt = {
-            "taskId": dispatch["taskId"],
-            "hermesRunId": str(uuid.uuid5(uuid.NAMESPACE_URL, dispatch["jobId"])),
-            "nonce": dispatch["receiptNonce"],
-            "status": terminal_status,
-            "startedAt": started.isoformat(),
-            "completedAt": completed.isoformat(),
-            "result": result,
-            "evidence": evidence,
-        }
-        if error:
-            receipt["error"] = error
+        receipt = build_receipt(dispatch, terminal_status, started, completed, output, error)
         body = json.dumps(receipt, separators=(",", ":"), ensure_ascii=False).encode()
         persist_receipt(db, dispatch["jobId"], body, terminal_status)
         _send_receipt(body)
         return JSONResponse({"accepted": True, "replayed": False}, status_code=202)
     finally:
         db.close()
+
+

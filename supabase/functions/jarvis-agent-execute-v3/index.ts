@@ -5,7 +5,7 @@ import { verifyHmacSha256 } from "../_shared/verify-hmac.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL");
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-const receiptSecret = Deno.env.get("HERMES_EXECUTION_SECRET");
+const receiptSecret = Deno.env.get("HERMES_CALLBACK_HMAC_SECRET");
 const MAX_RECEIPT_BYTES = 256 * 1024;
 
 const json = (body: unknown, status = 200) =>
@@ -60,7 +60,7 @@ Deno.serve(async (request: Request) => {
   // The RPC is one database transaction: execution, immutable receipt evidence,
   // task/mission state, and event are committed together or not at all.
   const { data, error } = await db.schema("jarvis").rpc(
-    "record_hermes_execution_receipt",
+    "record_hermes_execution_receipt_v2",
     {
       p_receipt: receipt,
       p_receipt_sha256: receiptSha256,

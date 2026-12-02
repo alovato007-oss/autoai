@@ -6,7 +6,7 @@ This service is a dedicated transport adapter. It is not yet a production deploy
 
 - Dispatch and callback use separate HMAC secrets.
 - Callback URL, model, provider, and credentials come only from deployment environment, never the job envelope.
-- The only enabled Hermes toolset is `reasoning`; no terminal, browser, filesystem, messaging, or external-write toolset is enabled.
+- The worker explicitly enables an empty Hermes toolset allowlist (`[]`); tenant jobs therefore receive no Hermes tools.
 - The worker disables Hermes context files, identity loading, memory, and background review for tenant jobs.
 - Jobs are claimed and terminal receipts persisted in SQLite WAL mode before callback delivery. The database must be on a persistent, encrypted volume; ephemeral container storage is not acceptable.
 - The container runs as an unprivileged UID. Production must additionally apply CPU/memory/PID limits, read-only root filesystem, no-new-privileges, restricted egress, and a dedicated persistent volume.
@@ -24,7 +24,7 @@ Never provide Supabase service-role keys, JWT signing secrets, or database crede
 
 ## Protocol
 
-POST the exact JSON dispatch envelope documented in `docs/architecture/JARVIS_HERMES_WORKER_CONTRACT.md` to `/v1/jobs`, with `X-Jarvis-Signature: sha256=<hex HMAC-SHA256>`. The callback signs the exact receipt bytes with `X-Hermes-Signature`.
+POST the exact JSON dispatch envelope documented in `docs/architecture/JARVIS_HERMES_WORKER_CONTRACT.md` to `/v1/jobs`, with `X-Jarvis-Signature: sha256=<hex HMAC-SHA256>`. The callback signs the exact receipt bytes with `X-Hermes-Signature`. Each receipt carries both `taskId` and `missionId`; JARVIS checks that the mission is the task's persisted parent and that duplicate run IDs replay the exact same receipt digest.
 
 ## Important staging gate
 
