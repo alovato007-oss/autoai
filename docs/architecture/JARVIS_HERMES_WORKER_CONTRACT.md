@@ -61,10 +61,10 @@ The worker must not mark a task verified. JARVIS persists the receipt atomically
 
 The current production receipt function has Supabase gateway JWT verification enabled. An HMAC-only worker request will not reach the Edge Function unless it first passes that gateway. Before deploying the callback, choose and review one model:
 
-1. Disable gateway JWT verification only for the dedicated callback function and rely on strict in-function HMAC verification, request limits, nonce binding, and rate limiting; or
+1. Disable gateway JWT verification only for the dedicated callback function and rely on strict in-function HMAC verification, request limits, nonce binding, database-enforced idempotency, and edge-level rate limiting; or
 2. Issue a short-lived, narrowly scoped gateway JWT through a supported identity service without disclosing the project JWT signing secret or service-role key to Hermes.
 
-Do not disable gateway JWT verification until the callback code, HMAC secret, rate limits, replay protections, and monitoring are ready. Do not use the Supabase service-role key as the worker credential.
+Staging-only approval was granted on 2026-11-28 for option 1. The function must remain fail-closed (503) until `HERMES_CALLBACK_HMAC_SECRET` is configured. Do not disable gateway JWT verification until the callback code, matching callback HMAC secret, replay protections, and monitoring are ready. Do not use the Supabase service-role key as the worker credential.
 
 ## 6. Delivery and recovery
 

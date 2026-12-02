@@ -19,6 +19,9 @@ MAX_BODY_BYTES = 64 * 1024
 MAX_OUTPUT_BYTES = 32 * 1024
 MAX_CONTEXT_BYTES = 16 * 1024
 ALLOWED_ACTIONS = {"summarize"}
+# This worker only handles bounded text tasks; Hermes must expose no tools.
+# The pinned Hermes runtime interprets [] as an explicit empty allowlist.
+HERMES_ENABLED_TOOLSETS: list[str] = []
 REQUIRED_FIELDS = {
     "schemaVersion", "jobId", "taskId", "missionId", "receiptNonce",
     "action", "objective", "context", "issuedAt", "expiresAt", "idempotencyKey",
@@ -134,8 +137,8 @@ def persist_receipt(db: sqlite3.Connection, job_id: str, body: bytes, status: st
 
 
 def _run_hermes(objective: str, context: dict[str, Any]) -> str:
-    # This worker deliberately enables only Hermes' reasoning toolset. Tenant
-    # jobs cannot invoke terminal, browser, filesystem, messaging, or write tools.
+    # This worker is intentionally tool-free. Tenant jobs cannot invoke terminal,
+    # browser, filesystem, messaging, network, or write tools.
     from run_agent import AIAgent
 
     agent = AIAgent(
@@ -143,7 +146,7 @@ def _run_hermes(objective: str, context: dict[str, Any]) -> str:
         provider=os.environ.get("HERMES_PROVIDER") or None,
         api_key=os.environ.get("HERMES_API_KEY") or None,
         base_url=os.environ.get("HERMES_BASE_URL") or None,
-        enabled_toolsets=["reasoning"],
+        enabled_toolsets=HERMES_ENABLED_TOOLSETS,
         max_iterations=5,
         run_budget_seconds=120,
         skip_context_files=True,

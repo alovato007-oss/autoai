@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from worker import (
-    REQUIRED_FIELDS, claim_job, open_store, persist_receipt,
+    HERMES_ENABLED_TOOLSETS, REQUIRED_FIELDS, claim_job, open_store, persist_receipt,
     validate_dispatch, verify_signature, _signature,
 )
 
@@ -29,6 +29,10 @@ def envelope():
 
 
 class WorkerContractTests(unittest.TestCase):
+    def test_hermes_worker_starts_with_no_toolsets_enabled(self):
+        # Tenant summaries are text-only; Hermes must not inherit a broad toolset.
+        self.assertEqual(HERMES_ENABLED_TOOLSETS, [])
+
     def test_valid_dispatch_is_accepted(self):
         self.assertEqual(validate_dispatch(envelope())["taskId"], "task-1")
 
